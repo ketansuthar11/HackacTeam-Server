@@ -4,22 +4,31 @@ const {generateEmbedding} = require('../services/ai/embeddings');
 const saveProfile = async (req, res) => {
     try {
         const userId = req.user.id;
-        const profileData = req.body
-        const summary =  generateProfileSummary(profileData);
-        const embedding = await generateEmbedding(summary);
+        const profileData = req.body;
+
+        const summary = generateProfileSummary(profileData).replace(/\n/g, " ");
+
+        let embedding = [];
+
+        try {
+            embedding = await generateEmbedding(summary);
+        } catch (aiErr) {
+            console.error("AI embedding failed:", aiErr.message);
+            // ❗ intentionally ignore AI failure
+        }
+
         const profile = await UserProfile.findOneAndUpdate(
             { userId },
             {
                 $set: {
-                    ...req.body,   // sirf aaye huye fields update honge
+                    ...profileData,
                     userId,
                     aiEmbedding: embedding
                 }
             },
             {
                 new: true,
-                upsert: true,
-                runValidators: true
+                upsert: true
             }
         );
 
@@ -33,10 +42,11 @@ const saveProfile = async (req, res) => {
         console.error("SAVE PROFILE ERROR:", e);
         res.status(500).json({
             success: false,
-            message: "Failed to save profile"
+            message: e.message
         });
     }
 };
+
 
 const getProfile = async (req, res) => {
     try {
